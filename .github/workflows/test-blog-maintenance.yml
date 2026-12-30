@@ -1,0 +1,47 @@
+name: Test blog maintenance
+on:
+  push:
+    branches: [maintenance/astro-build-20261230]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install -g pnpm@10
+      - run: pnpm update astro@5 @astrojs/mdx@4 @astrojs/netlify@6 @astrojs/rss@4 @astrojs/sitemap@3 markdown-it@14 sanitize-html@2 katex@0.16
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build && test -s dist/index.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dependencies
+          path: |
+            package.json
+            pnpm-lock.yaml
+      - run: pnpm audit --prod
+        continue-on-error: true
+  save:
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: dependencies
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json pnpm-lock.yaml
+          git commit -m "Update Astro 5 and compatible blog dependencies"
+          git push origin HEAD:refs/heads/maintenance/astro-updates-20261230
